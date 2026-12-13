@@ -76,20 +76,22 @@ const (
 	// made with default settings asks for. It is 50 times OWASP's Argon2id
 	// minimum (19 MiB) and 8 times its scrypt example (128 MiB); RFC 9106
 	// section 4 recommends 2 GiB (first option) or 64 MiB (second option), so
-	// 1 GiB sits between them. cryptsetup's hard ceiling (4 GiB) is no longer
-	// accepted: use
-	// Unlimited or raise MaxMemory for a volume you trust.
+	// 1 GiB sits between them. RFC 9106's 2 GiB first option and cryptsetup's
+	// hard ceiling (4 GiB) are no longer accepted: use Unlimited or raise MaxMemory for a volume you trust.
 	DefaultMaxMemory uint64 = 1 << 30
 	// DefaultMaxThreads is 255, what golang.org/x/crypto/argon2 takes (its
 	// parallelism is a uint8); cryptsetup writes 1 to 4.
 	DefaultMaxThreads uint8 = math.MaxUint8
 	// DefaultMaxWork is 2^29 units, about 20 seconds of one core (the old
-	// 2^32 was about three minutes). It covers 16 LUKS2 key slots each made
-	// with the default 1 GiB, 4 pass Argon2 (about two seconds each), tried in
-	// turn with a wrong passphrase; 4 LUKS1 slots at the format's maximum of
-	// 2^26 PBKDF2 iterations; and 2^28 PBKDF2-SHA1 iterations, 2600 times
-	// OpenZFS's minimum (100000; it sets no maximum). A header that wants more is refused: use Unlimited, or set
-	// MaxWork, for a volume you trust.
+	// 2^32 was about three minutes). Counting only the slot key derivations,
+	// it fits 16 LUKS2 slots each made with the default 1 GiB, 4 pass Argon2
+	// (about two seconds each) and 4 LUKS1 slots at the format's maximum of
+	// 2^26 PBKDF2 iterations, with no margin: a caller that also charges the
+	// per-slot digest and every output block (go-fde-luks does) is refused
+	// earlier and must set a larger MaxWork for such a header. It also fits
+	// 2^28 PBKDF2-SHA1 iterations, 2684 times OpenZFS's minimum (100000; it
+	// sets no maximum). A header that wants more is refused: use Unlimited,
+	// or set MaxWork, for a volume you trust.
 	DefaultMaxWork uint64 = 1 << 29
 )
 

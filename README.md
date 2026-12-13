@@ -63,8 +63,11 @@ cryptsetup writes 1 to 4), `MaxWork` 2^29 units, about twenty seconds of one
 core. These are a judgement call, not a standard: 1 GiB is cryptsetup's own
 default Argon2 memory (so a LUKS2 volume made with defaults still opens), about
 50 times OWASP's Argon2id minimum (19 MiB, t=2, p=1) and 8 times its scrypt
-example (128 MiB); RFC 9106 section 4 recommends 2 GiB or 64 MiB. The tests
-assert that these accept: a 1 GiB Argon2 with 4 threads and 10 passes; 16 LUKS2
+example (128 MiB); RFC 9106 section 4 recommends 2 GiB or 64 MiB (the 2 GiB
+option is now refused by default). The slot counts below count only the slot
+key derivations, with no margin: a caller that also charges per-slot digests
+and output blocks (go-fde-luks does) is refused earlier and should raise
+`MaxWork`. The tests assert that these accept: a 1 GiB Argon2 with 4 threads and 10 passes; 16 LUKS2
 slots each 1 GiB x 4 passes; 4 LUKS1 slots of 2^26 PBKDF2 iterations; OpenZFS's
 minimum `pbkdf2iters` (100000, no maximum) and 2^28; BitLocker's fixed
 0x100000-round stretch; every VeraCrypt variant at PIM 2000 (15000 + 1000 x PIM
