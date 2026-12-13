@@ -95,9 +95,11 @@ const (
 	DefaultMaxWork uint64 = 1 << 29
 )
 
-// A Budget bounds the key-derivation work of one unlock. It is safe for
-// concurrent use, but its limit fields must not change after the first
-// charge. Create it with Default or Unlimited, or fill the fields; the zero
+// A Budget bounds the key-derivation work of one unlock. Its charges are
+// safe for concurrent use, but writing a limit field while another goroutine
+// charges is a data race: change limits only when no charge can run. A
+// MaxWork lowered below the work already spent refuses every later charge.
+// Create it with Default or Unlimited, or fill the fields; the zero
 // Budget refuses every charge, and so does a nil *Budget.
 type Budget struct {
 	// MaxMemory bounds the memory of one Argon2 run, in bytes.
