@@ -28,13 +28,13 @@ func mustRefuse(t *testing.T, err error) {
 func TestHostilePBKDF2Multiplication(t *testing.T) {
 	b := Default()
 	const perRun = 1 << 26 // luks DefaultLimits.MaxPBKDF2Iterations
-	// 2 * 2 * 2^26 = 2^28 units a run; 2^32 / 2^28 = 16 runs fit.
-	for i := 0; i < 16; i++ {
+	// 2 * 2 * 2^26 = 2^28 units a run; 2^29 / 2^28 = 2 runs fit.
+	for i := 0; i < 2; i++ {
 		mustAccept(t, b.ChargePBKDF2(CostSHA512, perRun))
 	}
 	spent := b.Spent()
 	if spent != DefaultMaxWork {
-		t.Fatalf("spent %d after 16 runs, want %d", spent, DefaultMaxWork)
+		t.Fatalf("spent %d after 2 runs, want %d", spent, DefaultMaxWork)
 	}
 	for i := 0; i < 3155; i++ { // luks #32: slots x digests
 		mustRefuse(t, b.ChargePBKDF2(CostSHA512, perRun))
@@ -46,14 +46,26 @@ func TestHostilePBKDF2Multiplication(t *testing.T) {
 	mustRefuse(t, b.ChargePBKDF2(CostSHA1, 1))
 }
 
+// The former defaults (4 GiB, 2^32 units) are refused now, and Unlimited
+// still accepts them: the bound is a default, not a cap.
+func TestFormerDefaultsRefused(t *testing.T) {
+	mustRefuse(t, Default().ChargeArgon2(4<<20, 1, 1))
+	mustRefuse(t, Default().ChargePBKDF2(CostSHA1, 1<<31))
+	mustAccept(t, Unlimited().ChargeArgon2(4<<20, 1, 1))
+	mustAccept(t, Unlimited().ChargePBKDF2(CostSHA1, 1<<31))
+	if DefaultMaxMemory != 1<<30 || DefaultMaxWork != 1<<29 {
+		t.Fatalf("defaults moved: %d %d", DefaultMaxMemory, DefaultMaxWork)
+	}
+}
+
 func TestHostileArgon2Multiplication(t *testing.T) {
 	b := Default()
-	const memKiB = 4 << 20 // 4 GiB, cryptsetup's ceiling
-	// One pass costs 2^22 * 8 = 2^25 units: 128 runs fit (apfs #35: 888).
-	for i := 0; i < 128; i++ {
+	const memKiB = 1 << 20 // 1 GiB, the default memory ceiling
+	// One pass costs 2^20 * 8 = 2^23 units: 64 runs fit (apfs #35: 888).
+	for i := 0; i < 64; i++ {
 		mustAccept(t, b.ChargeArgon2(memKiB, 1, 1))
 	}
-	for i := 0; i < 888-128; i++ {
+	for i := 0; i < 888-64; i++ {
 		mustRefuse(t, b.ChargeArgon2(memKiB, 1, 1))
 	}
 	if b.Spent() != DefaultMaxWork {
@@ -66,17 +78,17 @@ func TestDefaultsAcceptRealWorldMaxima(t *testing.T) {
 		name string
 		run  func(b *Budget) error
 	}{
-		{"cryptsetup argon2 4 GiB, 4 threads, 10 passes", func(b *Budget) error { return b.ChargeArgon2(4<<20, 10, 4) }},
-		{"cryptsetup argon2 32 slots x 1 GiB 4 passes", func(b *Budget) error {
-			for i := 0; i < 32; i++ {
+		{"cryptsetup argon2 1 GiB, 4 threads, 10 passes", func(b *Budget) error { return b.ChargeArgon2(1<<20, 10, 4) }},
+		{"cryptsetup argon2 16 slots x 1 GiB 4 passes", func(b *Budget) error {
+			for i := 0; i < 16; i++ {
 				if err := b.ChargeArgon2(1<<20, 4, 4); err != nil {
 					return err
 				}
 			}
 			return nil
 		}},
-		{"luks1 pbkdf2-sha1 8 slots x 2^26", func(b *Budget) error {
-			for i := 0; i < 8; i++ {
+		{"luks1 pbkdf2-sha1 4 slots x 2^26", func(b *Budget) error {
+			for i := 0; i < 4; i++ {
 				if err := b.ChargePBKDF2(CostSHA1, 1<<26); err != nil {
 					return err
 				}
@@ -84,7 +96,7 @@ func TestDefaultsAcceptRealWorldMaxima(t *testing.T) {
 			return nil
 		}},
 		{"openzfs minimum pbkdf2iters 100000 sha1", func(b *Budget) error { return b.ChargePBKDF2(CostSHA1, 100000) }},
-		{"openzfs pbkdf2iters 2^31 sha1 (no maximum)", func(b *Budget) error { return b.ChargePBKDF2(CostSHA1, 1<<31) }},
+		{"openzfs pbkdf2iters 2^28 sha1 (no maximum)", func(b *Budget) error { return b.ChargePBKDF2(CostSHA1, 1<<28) }},
 		{"bitlocker stretch 0x100000 x 2 blocks", func(b *Budget) error { return b.ChargeCompressions(CostSHA256, 2*0x100000) }},
 		{"apfs argon2 255 threads", func(b *Budget) error { return b.ChargeArgon2(255*8, 1, 255) }},
 		{"veracrypt every variant, PIM 2000 (15000+1000*PIM iterations)", func(b *Budget) error {
@@ -96,7 +108,7 @@ func TestDefaultsAcceptRealWorldMaxima(t *testing.T) {
 			}
 			return nil
 		}},
-		{"veracrypt argon2 1 GiB (PIM formula of cryptsetup)", func(b *Budget) error { return b.ChargeArgon2(1<<20, 100, 1) }},
+		{"veracrypt argon2 1 GiB (PIM formula of cryptsetup)", func(b *Budget) error { return b.ChargeArgon2(1<<20, 20, 1) }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { mustAccept(t, c.run(Default())) })
@@ -140,7 +152,8 @@ func TestArgon2Refusals(t *testing.T) {
 	mustRefuse(t, b.ChargeArgon2(1<<20, 1<<40, 256))
 	mustRefuse(t, b.ChargeArgon2(1024, 0, 1))
 	mustRefuse(t, b.ChargeArgon2(15, 1, 2))      // under 8 KiB per thread
-	mustRefuse(t, b.ChargeArgon2(4<<20+1, 1, 1)) // above 4 GiB
+	mustRefuse(t, b.ChargeArgon2(1<<20+1, 1, 1)) // above 1 GiB
+	mustRefuse(t, b.ChargeArgon2(4<<20, 1, 1))   // 4 GiB: the former default
 	mustRefuse(t, b.ChargeArgon2(1<<62, 1, 1))   // 2^62 KiB: zfs-style absurd
 	if b.Spent() != 0 {
 		t.Fatal("a refusal spent work")
