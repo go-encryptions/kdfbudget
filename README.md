@@ -58,15 +58,27 @@ not a timer.
 
 ## Defaults
 
-`MaxMemory` 4 GiB (cryptsetup's Argon2 ceiling), `MaxThreads` 255 (what
-`x/crypto/argon2` takes; cryptsetup writes 1 to 4), `MaxWork` 2^32 units, about
-three minutes of one core. The tests assert that these accept: a 4 GiB Argon2
-with 4 threads; 32 LUKS2 slots each 1 GiB x 4 passes; 8 LUKS1 slots of 2^26
-PBKDF2 iterations; OpenZFS's minimum `pbkdf2iters` (100000, no maximum) and
-2^31; BitLocker's fixed 0x100000-round stretch; every VeraCrypt variant at PIM
-2000 (15000 + 1000 x PIM iterations). A hostile header is refused at the run
-that crosses the budget: the 17th LUKS slot of 2^26 SHA-512 iterations, the
-129th 4 GiB Argon2 locker. Use `Unlimited()` for a volume you trust.
+`MaxMemory` 1 GiB, `MaxThreads` 255 (what `x/crypto/argon2` takes;
+cryptsetup writes 1 to 4), `MaxWork` 2^29 units, about twenty seconds of one
+core. These are a judgement call, not a standard: 1 GiB is cryptsetup's own
+default Argon2 memory (so a LUKS2 volume made with defaults still opens), about
+50 times OWASP's Argon2id minimum (19 MiB, t=2, p=1) and 8 times its scrypt
+example (128 MiB); RFC 9106 section 4 recommends 2 GiB or 64 MiB. The tests
+assert that these accept: a 1 GiB Argon2 with 4 threads and 10 passes; 16 LUKS2
+slots each 1 GiB x 4 passes; 4 LUKS1 slots of 2^26 PBKDF2 iterations; OpenZFS's
+minimum `pbkdf2iters` (100000, no maximum) and 2^28; BitLocker's fixed
+0x100000-round stretch; every VeraCrypt variant at PIM 2000 (15000 + 1000 x PIM
+iterations). A hostile header is refused at the run that crosses the budget:
+the 3rd LUKS slot of 2^26 SHA-512 iterations, the 65th 1 GiB Argon2 locker, and
+any single Argon2 above 1 GiB.
+
+Changed in v0.2.0 (breaking): the defaults were 4 GiB and 2^32 units, which a
+header could use to commit 4 GiB and hold a process for minutes. A caller that
+needs more sets its own bound, or uses `Unlimited()` for a volume it trusts:
+
+```go
+b := &kdfbudget.Budget{MaxMemory: 4 << 30, MaxThreads: 255, MaxWork: 1 << 32}
+```
 
 ## Tests
 
