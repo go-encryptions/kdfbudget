@@ -58,6 +58,27 @@ func TestFormerDefaultsRefused(t *testing.T) {
 	}
 }
 
+// MaxWork is an exported field: lowering it below what was already spent must
+// leave nothing, not wrap MaxWork-spent into a huge allowance.
+func TestLoweredMaxWorkBelowSpentRefuses(t *testing.T) {
+	b := Default()
+	mustAccept(t, b.ChargeCompressions(CostSHA256, 1000))
+	spent := b.Spent()
+	b.MaxWork = spent - 1
+	err := b.ChargeCompressions(CostSHA256, 1)
+	mustRefuse(t, err)
+	if !errors.Is(err, ErrLimit) {
+		t.Fatalf("got %v, want ErrLimit", err)
+	}
+	if b.Spent() != spent {
+		t.Fatal("a refusal spent work")
+	}
+	b.MaxWork = 0
+	mustRefuse(t, b.ChargePBKDF2(CostSHA1, 1))
+	b.MaxWork = spent // exactly spent: nothing left either
+	mustRefuse(t, b.ChargeCompressions(CostSHA256, 1))
+}
+
 func TestHostileArgon2Multiplication(t *testing.T) {
 	b := Default()
 	const memKiB = 1 << 20 // 1 GiB, the default memory ceiling

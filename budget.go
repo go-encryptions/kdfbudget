@@ -209,7 +209,12 @@ func (b *Budget) charge(work uint64, what string) error {
 	if !b.Deadline.IsZero() && now().After(b.Deadline) {
 		return fmt.Errorf("%w: the deadline has passed", ErrLimit)
 	}
-	// spent <= MaxWork always holds, so the subtraction cannot wrap.
+	// MaxWork is an exported field a caller may lower after work was spent, so
+	// spent <= MaxWork does not always hold: nothing is left then, and the
+	// subtraction below must not wrap into a huge allowance.
+	if b.spent > b.MaxWork {
+		return fmt.Errorf("%w: %s needs %d units, none of %d left (%d already spent)", ErrLimit, what, work, b.MaxWork, b.spent)
+	}
 	if work > b.MaxWork-b.spent {
 		return fmt.Errorf("%w: %s needs %d units, %d of %d left", ErrLimit, what, work, b.MaxWork-b.spent, b.MaxWork)
 	}
