@@ -31,7 +31,7 @@ if err := b.ChargeCompressions(kdfbudget.CostSHA256, 2*0x100000); err != nil { .
 
 | | |
 |---|---|
-| `Budget{MaxMemory, MaxThreads, MaxWork, Deadline}` | limits for one unlock; safe for concurrent use as long as the limit fields do not change after the first charge (writing one while another goroutine charges is a data race); the zero value and a nil pointer refuse everything |
+| `Budget{MaxMemory, MaxThreads, MaxWork, Deadline}` | limits for one unlock; charges are safe for concurrent use, but writing a limit field while another goroutine charges is a data race; a `MaxWork` lowered below the work spent refuses every later charge; the zero value and a nil pointer refuse everything |
 | `Default()`, `Unlimited()` | the defaults below; structural bounds only |
 | `ChargePBKDF2(hashBlockCost, iters)` | one output block |
 | `ChargeArgon2(memKiB, passes, threads)` | also refuses what `argon2` cannot take (0 passes, 0 or more than 255 threads, under 8 KiB per thread) |
